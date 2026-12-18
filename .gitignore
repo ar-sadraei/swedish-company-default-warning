@@ -1,0 +1,16 @@
+# Raw files include sole traders, whose ID is their personal number. Never commit them.
+data/
+.venv/
+dbt/target/
+dbt/logs/
+logs/
+__pycache__/
+.pytest_cache/
+.user.yml
+.ipynb_checkpoints/
+mlruns/
+mlartifacts/
+mlflow.db
+# personal study material, not part of the project
+WALKTHROUGH.md
+notebooks/exercise*.ipynb

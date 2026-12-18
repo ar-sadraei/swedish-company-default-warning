@@ -1,0 +1,19 @@
+name: swedish_default
+version: "0.1"
+profile: swedish_default
+model-paths: ["models"]
+test-paths: ["tests"]
+
+vars:
+  data_dir: data/processed       # relative to the project root: run dbt from there
+  data_as_of: "2026-12-14"       # date of the company file
+  horizon_months: 36
+  ambiguous_months: 12
+  untaxed_reserve_equity_share: 0.794   # 1 - 20.6% corporate tax
+
+models:
+  swedish_default:
+    staging:
+      +materialized: table
+    marts:
+      +materialized: table

@@ -18,6 +18,7 @@ three models on later years that the models never saw.
 | What drives the predictions? | How late the accounts were certified, the equity ratio and cash relative to assets. |
 | What about other ways to leave? | Mergers and liquidations can be ranked modestly (0.75 and 0.78). Of the companies with the lowest bankruptcy risk, 3.5% still merged or were liquidated. |
 | What does a guaranteed flag cost? | To flag 90% of the bankrupt companies of a later year, about 40% of all companies must be flagged, and 6.4% of those go bankrupt. The coverage held to within 1.5 points a year later. |
+| Does the report text help? | A little. Adding it to the figures lifted ROC-AUC by 0.006 (2022) and 0.011 (2023) on a third of the reports. Text alone reaches 0.78; its strongest words name industries. |
 | Who does it cover? | Companies that file digitally: 35% of companies in 2022, with 13% of the bankruptcies. |
 
 ![What drives the predictions, and equity ratio against outcome](reports/stage2_explanations.png)
@@ -26,7 +27,7 @@ three models on later years that the models never saw.
 
 1. **Reads the data** (`src/ixbrl.py`, `src/ingest_reports.py`, `src/ingest_company.py`): weekly zip files of annual reports and the company register become Parquet files, one file at a time, with the download deleted after parsing.
 2. **Builds the training table** (`dbt/models/marts/fct_observation.sql`): one row per company and filing year. Features are known on the day the report was certified, and the label says whether the company went bankrupt in the following 36 months.
-3. **Checks itself** (`dbt/models/schema.yml`, `dbt/tests/`, `tests/`): key and label tests, a leakage guard, a parsing check against the equity ratio printed in each report, and 22 tests on made-up reports.
+3. **Checks itself** (`dbt/models/schema.yml`, `dbt/tests/`, `tests/`): key and label tests, a leakage guard, a parsing check against the equity ratio printed in each report, and 28 tests on made-up reports.
 4. **Models** (`src/train.py`): equity ratio only, logistic regression, LightGBM. Trained on 2021, tested on 2022, with bootstrap intervals and paired comparisons.
 5. **Goes further, one stage at a time**, each with a short report in `reports/`:
 
@@ -37,6 +38,7 @@ three models on later years that the models never saw.
 | 2b | Does a calibration learned on 2022 hold on 2023? | `src/calibrate.py` | `stage2b_calibration.md` |
 | 2c | What about mergers and liquidations? | `src/competing.py` | `stage2c_competing_risks.md` |
 | 2d | Can a flag rule come with a coverage guarantee? | `src/conformal.py` | `stage2d_conformal.md` |
+| 3 | Does the management report text add to the figures? | `src/text_extract.py`, `src/text_experiment.py` | `stage3_text.md` |
 
 Each model run is also recorded locally in MLflow (`src/track.py`, `src/log_stage1.py`).
 
@@ -112,6 +114,27 @@ whatever the bankruptcy rate. The plan, with what was expected, was committed fi
 - **It does not make the model more precise.** It states the price of a recall target: catching 90% means
   flagging about 40% of all companies.
 
+**Stage 3: does the management report text add anything?** The narrative between the headings
+"Förvaltningsberättelse" and "Resultaträkning" is read from the reports (`src/text_extract.py`), turned into
+word and word-pair weights (TF-IDF) and scored by a logistic regression. The figures-plus-text model adds that
+score as one extra feature, with out-of-fold scores for the training rows. A third of the weekly files was used
+(about 51,000 companies and 831 bankruptcies for training), all models see the same rows, and the plan was
+committed before the results.
+
+| Reports filed in | Figures only | Text only | Figures and text | Paired difference (95% interval) |
+|---|---|---|---|---|
+| 2022 (77,310 companies, 1,572 bankruptcies) | 0.853 | 0.781 | 0.859 | +0.006 (0.000 to +0.011) |
+| 2023 (102,047 companies, 2,941 bankruptcies) | 0.845 | 0.782 | 0.856 | +0.011 (+0.007 to +0.014) |
+
+- **A real but small lift:** clear in 2023 and borderline in 2022. Brier skill rose from 0.073 to 0.083 on 2023.
+- **Text alone ranks better than I expected** (the plan said 0.60 to 0.75). The strongest words for higher risk are
+  restaurant, construction, renovation, transport and "kontrollbalansräkning" (control balance sheet); for lower
+  risk dividend, consulting, IT, securities and education. So it mostly tells the industry, which the figures lack.
+- **Words can stand in for something else:** a place name also ranks among the high-risk words, and company
+  names ending in "Sverige AB" appear. These are not causes. Whether a plain industry code would give the same
+  lift is not tested here.
+- **The plan's other expectation held only partly:** the 2023 gain is just above the 0.01 the plan guessed.
+
 ## Known limitations
 
 - **Selection bias:** only digital filers. Of limited companies alive on 2022-01-01, 35% filed digitally
@@ -133,6 +156,8 @@ whatever the bankruptcy rate. The plan, with what was expected, was committed fi
   running when the report was certified, and this cannot be seen.
 - **Late certification is the strongest feature.** Checked for timing leakage: leaving out bankruptcies with
   no start date that ended within a year of the report gives 0.856, and leaving out the feature gives 0.839.
+- **The text experiment uses a third of the reports** and 831 training bankruptcies, so the intervals are
+  wide and the figures-only model is a little weaker than in stage 1. Only the paired comparison counts.
 - **Time to event is not modelled.** Outcomes are measured at a fixed 36-month horizon.
 - **Untuned models:** fixed settings, never adjusted to any result. The test years were not used to choose
   settings.
@@ -140,7 +165,7 @@ whatever the bankruptcy rate. The plan, with what was expected, was committed fi
 
 ## Quick start
 
-Without any data, to run the 22 tests on made-up reports:
+Without any data, to run the 28 tests on made-up reports:
 
 ```bash
 python3.13 -m venv .venv
@@ -158,6 +183,10 @@ and deleted one at a time, so only the small Parquet results are kept:
 .venv/bin/python src/ingest_reports.py --fetch-year 2021   # about 11 GB downloaded
 .venv/bin/python src/ingest_reports.py --fetch-year 2022   # about 14.5 GB
 .venv/bin/python src/ingest_reports.py --fetch-year 2023   # 207 weekly files
+# for stage 3, the same weekly files again as management report text (a third of each year was used):
+.venv/bin/python src/ingest_reports.py --fetch-year 2021 --max-files 44 --text
+.venv/bin/python src/ingest_reports.py --fetch-year 2022 --max-files 54 --text
+.venv/bin/python src/ingest_reports.py --fetch-year 2023 --max-files 69 --text
 ./run.sh                                                   # tests, company file, dbt build and tests, all stages
 ```
 
@@ -174,6 +203,7 @@ MLFLOW_DISABLE_TELEMETRY=true .venv/bin/mlflow ui --backend-store-uri sqlite:///
 ## Data and privacy
 
 - Source: Bolagsverket's free high-value datasets (annual reports in iXBRL, and the company register file).
+- The text stays on the computer that ran the experiment (`data/processed/text`, not in this repository). Digits are dropped and rare words ignored, and signatory names are not part of the cut text.
 - Only limited companies are processed. The raw company file also holds sole traders, whose ID is their
   personal number, so only limited companies are kept and only IDs, dates and status codes: no names,
   addresses or descriptions. Signatory names in the reports are never extracted.
@@ -202,7 +232,7 @@ plans are what make the results checkable; the commit history shows each plan be
 ## Next
 
 1. Re-anchoring the average level to current conditions.
-2. The text experiment: do management report texts add anything over the figures?
+2. How much of the text lift is just industry (a plain industry code as the comparison), and whether a language model reading the text into fixed fields adds more than word weights.
 
 ## Licence
 

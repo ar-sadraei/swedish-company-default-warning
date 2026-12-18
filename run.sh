@@ -13,3 +13,4 @@ $PY src/log_stage1.py
 $PY src/calibrate.py   # needs reports filed in 2021, 2022 and 2023
 $PY src/competing.py
 $PY src/conformal.py
+[ -d data/processed/text ] && $PY src/text_experiment.py   # only when the text was downloaded

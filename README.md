@@ -17,6 +17,7 @@ three models on later years that the models never saw.
 | Can the probabilities be trusted? | Not yet. On 2023 it predicts 1.54% bankruptcies on average where 2.87% happened, because the bankruptcy rate keeps rising. |
 | What drives the predictions? | How late the accounts were certified, the equity ratio and cash relative to assets. |
 | What about other ways to leave? | Mergers and liquidations can be ranked modestly (0.75 and 0.78). Of the companies with the lowest bankruptcy risk, 3.5% still merged or were liquidated. |
+| What does a guaranteed flag cost? | To flag 90% of the bankrupt companies of a later year, about 40% of all companies must be flagged, and 6.4% of those go bankrupt. The coverage held to within 1.5 points a year later. |
 | Who does it cover? | Companies that file digitally: 35% of companies in 2022, with 13% of the bankruptcies. |
 
 ![What drives the predictions, and equity ratio against outcome](reports/stage2_explanations.png)
@@ -25,7 +26,7 @@ three models on later years that the models never saw.
 
 1. **Reads the data** (`src/ixbrl.py`, `src/ingest_reports.py`, `src/ingest_company.py`): weekly zip files of annual reports and the company register become Parquet files, one file at a time, with the download deleted after parsing.
 2. **Builds the training table** (`dbt/models/marts/fct_observation.sql`): one row per company and filing year. Features are known on the day the report was certified, and the label says whether the company went bankrupt in the following 36 months.
-3. **Checks itself** (`dbt/models/schema.yml`, `dbt/tests/`, `tests/`): key and label tests, a leakage guard, a parsing check against the equity ratio printed in each report, and 19 tests on made-up reports.
+3. **Checks itself** (`dbt/models/schema.yml`, `dbt/tests/`, `tests/`): key and label tests, a leakage guard, a parsing check against the equity ratio printed in each report, and 22 tests on made-up reports.
 4. **Models** (`src/train.py`): equity ratio only, logistic regression, LightGBM. Trained on 2021, tested on 2022, with bootstrap intervals and paired comparisons.
 5. **Goes further, one stage at a time**, each with a short report in `reports/`:
 
@@ -35,6 +36,7 @@ three models on later years that the models never saw.
 | 2a | What drives the predictions? | `src/explain.py` | `stage2_explanations.md` |
 | 2b | Does a calibration learned on 2022 hold on 2023? | `src/calibrate.py` | `stage2b_calibration.md` |
 | 2c | What about mergers and liquidations? | `src/competing.py` | `stage2c_competing_risks.md` |
+| 2d | Can a flag rule come with a coverage guarantee? | `src/conformal.py` | `stage2d_conformal.md` |
 
 Each model run is also recorded locally in MLflow (`src/track.py`, `src/log_stage1.py`).
 
@@ -88,6 +90,28 @@ within 36 months, tested on 2022 and 2023.
   certificate, turnover and cash rank high for all three, and the equity ratio appears in two versions
   that share the credit. Differences in the shares are small and should not be over-read.
 
+**Stage 2d: conformal prediction.** A company is flagged when its score is at least a threshold learned from
+the scores of bankrupt companies in an earlier year (split conformal prediction, calibrated within the bankrupt
+class). If those scores behave the same in the later year, the stated share of bankrupt companies is flagged,
+whatever the bankruptcy rate. The plan, with what was expected, was committed first.
+
+| Target share of bankrupt companies flagged | Flagged in 2023, calibrated on 2022 | Companies flagged | Of those, went bankrupt |
+|---|---|---|---|
+| 50% | 45.5% | 8.1% | 16.0% |
+| 80% | 76.6% | 25.6% | 8.6% |
+| 90% | 88.5% | 39.9% | 6.4% |
+| 95% | 94.2% | 52.4% | 5.2% |
+
+- **Valid inside a year:** calibrating on half of the 2022 bankrupt companies and testing on the other half
+  gave 50.0%, 81.1%, 91.5% and 95.8%, within sampling error.
+- **Nearly valid a year later:** 0.8 to 4.5 points below target, with the 95% intervals just below the targets.
+  This is the contrast with stage 2b: the recall held up while the average probability did not.
+- **Not equal for everyone:** at a 90% target, 92.6% of bankrupt companies under 3 years old were flagged but
+  81.4% of those over 10 years, and 89.9% in the smallest third by size against 84.8% in the largest. The
+  guarantee is on average, not in every group.
+- **It does not make the model more precise.** It states the price of a recall target: catching 90% means
+  flagging about 40% of all companies.
+
 ## Known limitations
 
 - **Selection bias:** only digital filers. Of limited companies alive on 2022-01-01, 35% filed digitally
@@ -116,7 +140,7 @@ within 36 months, tested on 2022 and 2023.
 
 ## Quick start
 
-Without any data, to run the 19 tests on made-up reports:
+Without any data, to run the 22 tests on made-up reports:
 
 ```bash
 python3.13 -m venv .venv
@@ -177,7 +201,7 @@ plans are what make the results checkable; the commit history shows each plan be
 
 ## Next
 
-1. Conformal prediction, and re-anchoring the average level to current conditions.
+1. Re-anchoring the average level to current conditions.
 2. The text experiment: do management report texts add anything over the figures?
 
 ## Licence

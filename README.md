@@ -25,6 +25,21 @@ relative to assets (14%). Observed bankruptcy rates by equity ratio peak at 12.7
 -1 to -0.25 and fall to 0.71% at 0.6 to 0.9, then rise slightly to 1.06% at 0.9 to 1, so even very
 high equity is not the safest group. Shares are for this model only; related features split the credit between them.
 
+**Stage 2b: do the probabilities hold in a later year?** (`reports/stage2b_calibration.md`). The plan
+was fixed first, then run once: train on 2021, learn the calibration on 2022, test on 2023.
+
+| On reports filed in 2023 (300,480 companies, 8,615 bankruptcies) | Result |
+|---|---|
+| Ranking, ROC-AUC of the stage 1 model | 0.845 (0.842 to 0.849), against 0.858 on 2022 |
+| Average predicted risk, no calibration | 1.54%, against 2.87% observed |
+| Average predicted risk, calibrated on 2022 | 1.98% to 1.99%, still against 2.87% observed |
+
+Calibration learned on 2022 gives a small gain in Brier skill (0.065 to 0.077 to 0.080 across shift, Platt
+and isotonic), but cannot predict that the bankruptcy rate keeps rising. Shifting by the 2023 rate, which
+is a diagnostic and not a method, brings the riskiest fifth to 9.65% against 9.99% observed. So most of the
+remaining error is the changed base rate, not the shape of the model. In practice the average level has to be
+re-anchored to current conditions every year.
+
 ## Run it
 
 ```bash
@@ -47,6 +62,7 @@ Training and test data are streamed separately, each file deleted after parsing:
 ```bash
 .venv/bin/python src/ingest_reports.py --fetch-year 2021   # about 11 GB
 .venv/bin/python src/ingest_reports.py --fetch-year 2022   # about 14.5 GB
+.venv/bin/python src/ingest_reports.py --fetch-year 2023   # 207 weekly files, for stage 2b
 ```
 
 Notebooks (MLflow and JupyterLab are in `requirements.txt`; close notebooks before `run.sh`):
@@ -95,8 +111,9 @@ The 2022 test year is not used to choose settings; the stage 1 settings are fixe
 - **The later-cohort test is not strictly point-in-time:** training outcomes run to 2024 and later,
   which was not known in 2022. 60% of test companies are also in training; scoring each one with a
   model that never saw it changes LightGBM from 0.858 to 0.857.
-- **Calibration drifts:** the bankruptcy rate in the data rose from 1.60% (2021) to 1.98% (2022),
-  and the share of companies filing digitally rose from 26% to 35%.
+- **Calibration drifts:** the bankruptcy rate in the data rose from 1.60% (2021) to 1.98% (2022) and
+  2.87% (2023), and the share of companies filing digitally rose from 26% to 35% between 2021 and 2022.
+  Part of the rise may come from the label rule below; for 2023 this is not quantified.
 - **Late-ending bankruptcies are labelled 0.** One that ended more than 12 months after the
   window counts as survived, though a slow one may have started inside it. 1.79% of 2021 rows and
   0.49% of 2022 rows are in this situation; most are probably correct. This explains at most about
@@ -113,6 +130,6 @@ The 2022 test year is not used to choose settings; the stage 1 settings are fixe
 
 ## Next
 
-1. Calibration curves and recalibration (needs a third filing year, so the 2022 test stays untouched),
-   competing risks, conformal prediction.
+1. Competing risks (mergers and liquidations are other ways to leave), conformal prediction, and
+   re-anchoring the average level to current conditions.
 2. The text experiment: do management report texts add anything over the figures?

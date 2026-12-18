@@ -10,3 +10,4 @@ $PY src/ingest_reports.py data/raw/annual-*/*.zip
 $PY src/train.py
 $PY src/explain.py
 $PY src/log_stage1.py
+$PY src/calibrate.py   # needs reports filed in 2021, 2022 and 2023

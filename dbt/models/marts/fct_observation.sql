@@ -57,6 +57,7 @@ select
     orgnr || '-' || filing_year as observation_id,
     orgnr,
     filing_year,
+    source_file,  -- the weekly file the report came from, to match its text
     observed_date,
     horizon_end,
 

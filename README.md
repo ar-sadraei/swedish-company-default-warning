@@ -40,6 +40,20 @@ is a diagnostic and not a method, brings the riskiest fifth to 9.65% against 9.9
 remaining error is the changed base rate, not the shape of the model. In practice the average level has to be
 re-anchored to current conditions every year.
 
+**Stage 2c: competing risks** (`reports/stage2c_competing_risks.md`). A company that did not go bankrupt
+may still have merged or been liquidated. One multiclass model (trained on 2021, nothing tuned) predicts
+survived, bankruptcy, merger and liquidation within 36 months, tested on 2022 and 2023.
+
+- **Bankruptcy ranking barely changes:** 0.855 against 0.858 on 2022 and 0.841 against 0.845 on 2023,
+  slightly worse each time (paired difference -0.003 and -0.005, intervals exclude zero).
+- **Other exits can be ranked, modestly:** ROC-AUC 0.75 for mergers and 0.78 for liquidations, and their
+  average predicted rates are close to the observed ones (2023: 4.70% against 5.26%, 1.74% against 1.91%).
+- **"Safest" does not mean "still exists":** in the fifth with the lowest predicted bankruptcy risk,
+  0.16% went bankrupt in 2023 but 3.5% merged or were liquidated.
+- **The plan expected the outcomes to depend on different features. That was only partly true:** days to
+  certificate, turnover and cash rank high for all three, and the equity ratio appears in two versions
+  that share the credit. Differences in the shares are small and should not be over-read.
+
 ## Run it
 
 ```bash
@@ -85,6 +99,8 @@ The 2022 test year is not used to choose settings; the stage 1 settings are fixe
 | Models | `src/train.py` | Equity ratio only, logistic regression, LightGBM |
 | Results | `reports/stage1_results.md` | Ranking and calibration |
 | Explanations | `src/explain.py` | Feature contributions (LightGBM's built-in TreeSHAP) |
+| Calibration | `src/calibrate.py` | Calibration learned on 2022, tested on 2023 |
+| Competing risks | `src/competing.py` | Bankruptcy, merger and liquidation in one model |
 | Tracking | `src/track.py`, `src/log_stage1.py` | Each model run recorded in MLflow, stored locally |
 
 ## Decisions worth understanding
@@ -130,6 +146,5 @@ The 2022 test year is not used to choose settings; the stage 1 settings are fixe
 
 ## Next
 
-1. Competing risks (mergers and liquidations are other ways to leave), conformal prediction, and
-   re-anchoring the average level to current conditions.
+1. Conformal prediction, and re-anchoring the average level to current conditions.
 2. The text experiment: do management report texts add anything over the figures?

@@ -8,3 +8,5 @@ $PY src/ingest_company.py
 $PY src/ingest_reports.py data/raw/annual-*/*.zip
 .venv/bin/dbt build --project-dir dbt --profiles-dir dbt --no-send-anonymous-usage-stats --quiet
 $PY src/train.py
+$PY src/explain.py
+$PY src/log_stage1.py

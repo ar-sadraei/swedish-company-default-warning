@@ -19,6 +19,12 @@ probabilities are too timid. It predicts 0.23% for the safest fifth where 0.06% 
 
 Built with Claude Code, an AI coding assistant. No company-level predictions are published here.
 
+**Stage 2a: what drives the predictions** (`reports/stage2_explanations.md`). The largest
+contributions come from how late the accounts were certified (18%), the equity ratio (15%) and cash
+relative to assets (14%). Observed bankruptcy rates by equity ratio peak at 12.7% for ratios from
+-1 to -0.25 and fall to 0.71% at 0.6 to 0.9, then rise slightly to 1.06% at 0.9 to 1, so even very
+high equity is not the safest group. Shares are for this model only; related features split the credit between them.
+
 ## Run it
 
 ```bash
@@ -47,7 +53,10 @@ Notebooks (MLflow and JupyterLab are in `requirements.txt`; close notebooks befo
 
 ```bash
 MLFLOW_DISABLE_TELEMETRY=true .venv/bin/jupyter lab
+MLFLOW_DISABLE_TELEMETRY=true .venv/bin/mlflow ui --backend-store-uri sqlite:///mlflow.db
 ```
+
+The 2022 test year is not used to choose settings; the stage 1 settings are fixed, and the runs record them.
 
 ## How it works
 
@@ -59,6 +68,8 @@ MLFLOW_DISABLE_TELEMETRY=true .venv/bin/jupyter lab
 | Data checks | `dbt/models/schema.yml`, `dbt/tests/` | Keys, label rules, leakage, parsing reconciliation |
 | Models | `src/train.py` | Equity ratio only, logistic regression, LightGBM |
 | Results | `reports/stage1_results.md` | Ranking and calibration |
+| Explanations | `src/explain.py` | Feature contributions (LightGBM's built-in TreeSHAP) |
+| Tracking | `src/track.py`, `src/log_stage1.py` | Each model run recorded in MLflow, stored locally |
 
 ## Decisions worth understanding
 
@@ -102,5 +113,6 @@ MLFLOW_DISABLE_TELEMETRY=true .venv/bin/jupyter lab
 
 ## Next
 
-1. Calibration curves and recalibration, competing risks, SHAP, conformal prediction.
+1. Calibration curves and recalibration (needs a third filing year, so the 2022 test stays untouched),
+   competing risks, conformal prediction.
 2. The text experiment: do management report texts add anything over the figures?

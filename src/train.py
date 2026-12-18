@@ -51,10 +51,13 @@ FEATURES = {
 }
 
 
-def load(ambiguous: str = "drop", min_days_to_end: int = 0):
+def load(ambiguous: str = "drop", min_days_to_end: int = 0, with_exit_type: bool = False):
     """ambiguous: rows whose bankruptcy ended just after the window. 'drop', 'negative' or 'positive'.
-    min_days_to_end: leave out bankruptcies with no start date that ended this soon after the report."""
+    min_days_to_end: leave out bankruptcies with no start date that ended this soon after the report.
+    with_exit_type: also return how the company left the register (or 'none') as a fifth array."""
     columns = ["orgnr", "filing_year", "label", "is_ambiguous", "days_to_end_without_start", *FEATURES]
+    if with_exit_type:
+        columns.append("exit_type")
     with duckdb.connect(str(WAREHOUSE), read_only=True) as db:
         data = db.sql(
             f"select {', '.join(columns)} from fct_observation order by observation_id"
@@ -68,7 +71,8 @@ def load(ambiguous: str = "drop", min_days_to_end: int = 0):
     keep = ~unsure if ambiguous == "drop" else np.ones(len(label), dtype=bool)
     gap = np.ma.filled(np.ma.asarray(data["days_to_end_without_start"], dtype=float), np.inf)
     keep &= gap > min_days_to_end
-    return matrix[keep], label[keep], np.asarray(data["filing_year"])[keep], np.asarray(data["orgnr"])[keep]
+    result = (matrix[keep], label[keep], np.asarray(data["filing_year"])[keep], np.asarray(data["orgnr"])[keep])
+    return result + (np.asarray(data["exit_type"])[keep],) if with_exit_type else result
 
 
 def cross_predict(build, columns, x, y, folds):
